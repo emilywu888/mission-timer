@@ -96,6 +96,17 @@
   }
   .clock.done{ color:var(--accent); }
 
+  .suninfo{
+    margin-top:clamp(10px,2vh,18px);
+    font-size:clamp(11px,1.5vw,13px);
+    letter-spacing:0.18em;
+    color:rgba(255,255,255,0.42);
+    font-variant-numeric:tabular-nums;
+    min-height:1em;
+    transition:color 0.3s ease;
+  }
+  .suninfo.offline{ color:rgba(255,255,255,0.26); }
+
   .track-area{
     width:min(560px, 66%);
     margin-top:clamp(20px,4vh,40px);
@@ -183,6 +194,7 @@
 
     <div class="content">
       <div id="clock" class="clock">25:00</div>
+      <div id="suninfo" class="suninfo">載入中…</div>
 
       <div class="track-area">
         <div class="track" id="track">
@@ -693,6 +705,62 @@
   resizeObserver.observe(cardEl);
 
   resize();
+
+  /* ===========================================================
+   * Sunrise / sunset for Taipei (Open-Meteo, no API key).
+   * Entirely self-contained: any failure just shows 離線 and
+   * never touches the timer or the canvas.
+   * =========================================================== */
+  (function initSunInfo(){
+    var el = document.getElementById('suninfo');
+    if (!el) return;
+
+    function offline(){
+      el.textContent = '離線';
+      el.classList.add('offline');
+    }
+
+    // "2026-08-09T05:25" -> "05:25"
+    function hhmm(iso){
+      if (typeof iso !== 'string') return null;
+      var m = iso.match(/T(\d{2}:\d{2})/);
+      return m ? m[1] : null;
+    }
+
+    try {
+      if (typeof fetch !== 'function'){ offline(); return; }
+
+      var url = 'https://api.open-meteo.com/v1/forecast'
+              + '?latitude=25.03&longitude=121.56'
+              + '&daily=sunrise,sunset&timezone=Asia/Taipei&forecast_days=1';
+
+      // Abort if the network hangs, so the line resolves instead of
+      // sitting on 載入中 forever.
+      var ctrl = null, timeoutId = null;
+      try {
+        ctrl = new AbortController();
+        timeoutId = setTimeout(function(){ ctrl.abort(); }, 8000);
+      } catch (e) { ctrl = null; }
+
+      fetch(url, ctrl ? { signal: ctrl.signal } : undefined)
+        .then(function(res){
+          if (!res.ok) throw new Error('HTTP ' + res.status);
+          return res.json();
+        })
+        .then(function(data){
+          var daily = data && data.daily;
+          var rise = daily && daily.sunrise && hhmm(daily.sunrise[0]);
+          var set  = daily && daily.sunset  && hhmm(daily.sunset[0]);
+          if (!rise || !set) throw new Error('unexpected payload');
+          el.textContent = '日出 ' + rise + ' ／ 日落 ' + set;
+          el.classList.remove('offline');
+        })
+        .catch(offline)
+        .then(function(){ if (timeoutId) clearTimeout(timeoutId); });
+    } catch (e) {
+      offline();
+    }
+  })();
 })();
 </script>
 </body>
