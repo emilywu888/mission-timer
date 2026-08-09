@@ -94,7 +94,12 @@
     text-shadow:0 0 50px rgba(120,180,255,0.18);
     line-height:1;
   }
-  .clock.done{ color:var(--accent); }
+  /* 警戒狀態：剩下 1 分鐘以內。歸零後會自動解除。 */
+  .clock.alert{
+    color:#ff4a4a;
+    text-shadow:0 0 14px rgba(255,70,70,0.8),
+                0 0 44px rgba(255,40,40,0.5);
+  }
 
   .suninfo{
     margin-top:clamp(10px,2vh,18px);
@@ -141,6 +146,18 @@
     transition:left 0.4s linear, filter 0.3s ease;
   }
   .rocket svg{ width:100%; height:100%; display:block; }
+  /* 縮放掛在內層 svg，避免跟 .rocket 自己的定位 transform 打架 */
+  .rocket.alert svg{
+    transform-origin:50% 50%;
+    animation:miffyPulse 0.85s ease-in-out infinite;
+  }
+  @keyframes miffyPulse{
+    0%, 100% { transform:scale(1); }
+    50%      { transform:scale(1.05); }
+  }
+  @media (prefers-reduced-motion: reduce){
+    .rocket.alert svg{ animation:none; }
+  }
   .track-labels{
     display:flex; justify-content:space-between;
     margin-top:14px;
@@ -264,6 +281,7 @@
    * Timer
    * =========================================================== */
   var DURATION = 25 * 60;
+  var ALERT_AT = 60;          // 剩下這麼多秒（含）以內進入警戒狀態
   var remaining = DURATION;
   var intervalId = null;
   var running = false;
@@ -306,7 +324,11 @@
       ticks[i].el.classList.toggle('lit', lit);
     }
 
-    clockEl.classList.toggle('done', remaining <= 0);
+    // 警戒狀態直接由剩餘秒數推導，不靠事件觸發：
+    // 這樣按待機暫停時它會自然留著，歸零時也會自然解除。
+    var isAlert = remaining > 0 && remaining <= ALERT_AT;
+    clockEl.classList.toggle('alert', isAlert);
+    rocketEl.classList.toggle('alert', isAlert);
   }
 
   function tick(){
