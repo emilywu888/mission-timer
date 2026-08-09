@@ -1,0 +1,699 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+<title>任務計時器</title>
+<style>
+  :root{
+    --accent:#35b6ff;
+    --accent-dark:#1279c9;
+    --accent-soft:rgba(53,182,255,0.45);
+    --accent-dim:rgba(53,182,255,0.18);
+  }
+  *{ box-sizing:border-box; }
+  html,body{
+    margin:0; padding:0; width:100%; height:100%;
+    background:#040509;
+    font-family:-apple-system, "SF Pro Text", "PingFang TC", "Microsoft JhengHei", "Helvetica Neue", Arial, sans-serif;
+  }
+  .stage{
+    width:100%; height:100%;
+    display:flex; align-items:center; justify-content:center;
+    padding:24px;
+    background:radial-gradient(ellipse at 50% 40%, #0a0d16 0%, #040509 70%);
+  }
+  .card{
+    position:relative;
+    width:min(960px, 100%);
+    aspect-ratio:1.32;
+    max-height:96vh;
+    border-radius:32px;
+    overflow:hidden;
+    background:#060810;
+    border:1px solid rgba(255,255,255,0.09);
+    box-shadow:0 40px 100px rgba(0,0,0,0.65), inset 0 0 0 1px rgba(255,255,255,0.02);
+  }
+  #sky{
+    position:absolute; inset:0; width:100%; height:100%; display:block; z-index:0;
+  }
+
+  /* ---------- top bar ---------- */
+  .topbar{
+    position:relative; z-index:3;
+    display:flex; align-items:center; justify-content:space-between;
+    padding:22px 26px 0 24px;
+  }
+  .traffic{ display:flex; gap:7px; }
+  .traffic span{
+    width:11px; height:11px; border-radius:50%;
+    background:rgba(255,255,255,0.5);
+  }
+  .traffic span:nth-child(2){ background:rgba(255,255,255,0.38); }
+  .traffic span:nth-child(3){ background:rgba(255,255,255,0.26); }
+
+  .tabs{
+    display:flex; gap:3px;
+    background:rgba(255,255,255,0.055);
+    border:1px solid rgba(255,255,255,0.07);
+    padding:4px; border-radius:999px;
+  }
+  .tab{
+    font-family:inherit;
+    font-size:clamp(11px,1.6vw,13px);
+    padding:8px 15px;
+    border-radius:999px;
+    border:none;
+    background:transparent;
+    color:rgba(255,255,255,0.5);
+    cursor:pointer;
+    transition:all 0.2s ease;
+    white-space:nowrap;
+  }
+  .tab:hover{ color:rgba(255,255,255,0.8); }
+  .tab.active{
+    background:#eef2f7;
+    color:#10151f;
+    font-weight:600;
+    box-shadow:0 4px 14px rgba(0,0,0,0.25);
+  }
+
+  /* ---------- center content ---------- */
+  .content{
+    position:relative; z-index:3;
+    display:flex; flex-direction:column; align-items:center;
+    padding-top:clamp(18px,4vh,42px);
+  }
+  .clock{
+    font-family:ui-monospace, "SF Mono", "Cascadia Mono", "Roboto Mono", Consolas, monospace;
+    font-variant-numeric:tabular-nums;
+    font-size:clamp(46px, 9vw, 96px);
+    font-weight:700;
+    color:#f4f7fb;
+    letter-spacing:0.02em;
+    text-shadow:0 0 50px rgba(120,180,255,0.18);
+    line-height:1;
+  }
+  .clock.done{ color:var(--accent); }
+
+  .track-area{
+    width:min(560px, 66%);
+    margin-top:clamp(20px,4vh,40px);
+  }
+  .track{
+    position:relative;
+    height:2px;
+    background:rgba(255,255,255,0.14);
+    border-radius:2px;
+  }
+  .track-fill{
+    position:absolute; left:0; top:0; height:100%;
+    width:0%;
+    background:linear-gradient(90deg, var(--accent-dim), var(--accent));
+    box-shadow:0 0 12px var(--accent-soft);
+    border-radius:2px;
+    transition:width 0.4s linear, background 0.3s ease;
+  }
+  .ticks{ position:absolute; inset:0; }
+  .tick{
+    position:absolute; top:50%; width:4px; height:4px; border-radius:50%;
+    background:rgba(255,255,255,0.25);
+    transform:translate(-50%,-50%);
+    transition:background 0.3s ease;
+  }
+  .tick.lit{ background:var(--accent); box-shadow:0 0 6px var(--accent-soft); }
+  .rocket{
+    position:absolute; top:50%; left:0%;
+    width:34px; height:40px;
+    transform:translate(-50%,-66%) rotate(-38deg);
+    filter:drop-shadow(0 0 3px rgba(255,255,255,0.85)) drop-shadow(0 0 11px var(--accent-soft));
+    transition:left 0.4s linear, filter 0.3s ease;
+  }
+  .rocket svg{ width:100%; height:100%; display:block; }
+  .track-labels{
+    display:flex; justify-content:space-between;
+    margin-top:14px;
+    font-size:12px; letter-spacing:0.22em;
+    color:rgba(255,255,255,0.32);
+  }
+
+  .buttons{
+    display:flex; gap:12px; margin-top:clamp(24px,5vh,46px); flex-wrap:wrap; justify-content:center;
+  }
+  .btn{
+    font-family:inherit;
+    font-size:clamp(13px,1.8vw,15px);
+    font-weight:600;
+    letter-spacing:0.12em;
+    padding:15px 30px;
+    border-radius:999px;
+    border:1px solid rgba(255,255,255,0.1);
+    background:rgba(255,255,255,0.055);
+    color:rgba(255,255,255,0.72);
+    cursor:pointer;
+    transition:all 0.15s ease;
+  }
+  .btn:hover{ background:rgba(255,255,255,0.09); color:#fff; }
+  .btn:active{ transform:scale(0.96); }
+  .btn.primary{
+    background:linear-gradient(180deg, var(--accent), var(--accent-dark));
+    border-color:transparent;
+    color:#04121d;
+    box-shadow:0 10px 26px var(--accent-soft);
+  }
+  .btn.primary:hover{ filter:brightness(1.06); color:#04121d; }
+</style>
+</head>
+<body>
+
+<div class="stage">
+  <div class="card" id="card">
+    <canvas id="sky"></canvas>
+
+    <div class="topbar">
+      <div class="traffic"><span></span><span></span><span></span></div>
+      <div class="tabs" id="tabs">
+        <button class="tab active" data-planet="earth">地球</button>
+        <button class="tab" data-planet="mars">火星</button>
+        <button class="tab" data-planet="moon">月球</button>
+        <button class="tab" data-planet="jupiter">木星</button>
+        <button class="tab" data-planet="saturn">土星</button>
+      </div>
+    </div>
+
+    <div class="content">
+      <div id="clock" class="clock">25:00</div>
+
+      <div class="track-area">
+        <div class="track" id="track">
+          <div class="track-fill" id="fill"></div>
+          <div class="ticks" id="ticks"></div>
+          <div class="rocket" id="rocket">
+            <svg viewBox="0 0 32 38" xmlns="http://www.w3.org/2000/svg">
+              <defs>
+                <linearGradient id="silverBody" x1="0" y1="0" x2="1" y2="1">
+                  <stop offset="0%" stop-color="#ffffff"/>
+                  <stop offset="45%" stop-color="#d4d9e2"/>
+                  <stop offset="100%" stop-color="#8891a1"/>
+                </linearGradient>
+                <linearGradient id="silverFin" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stop-color="#eef1f5"/>
+                  <stop offset="100%" stop-color="#9aa3b3"/>
+                </linearGradient>
+              </defs>
+
+              <!-- flame -->
+              <path d="M14.4 30.4c0 2.3 0.9 3.9 1.6 5.3 0.7-1.4 1.6-3 1.6-5.3-0.6 0.6-1.1 0.9-1.6 0.9s-1-0.3-1.6-0.9z" fill="#cfe6ff"/>
+
+              <!-- fins -->
+              <path d="M11.7 28.2l-3.9 3.5 2-5.2z" fill="url(#silverFin)"/>
+              <path d="M20.3 28.2l3.9 3.5-2-5.2z" fill="url(#silverFin)"/>
+
+              <!-- rocket body -->
+              <path d="M16 15c3.2 2.7 4.8 6.8 4.8 10.6 0 2.6-1.1 5-1.1 5h-7.4c0 0-1.1-2.4-1.1-5C11.2 21.8 12.8 17.7 16 15z" fill="url(#silverBody)" stroke="rgba(255,255,255,0.5)" stroke-width="0.3"/>
+              <circle cx="16" cy="23" r="1.8" fill="#4c5b73"/>
+              <circle cx="16" cy="23" r="1.8" fill="none" stroke="#e8edf5" stroke-width="0.4"/>
+
+              <!-- miffy's paws gripping the nose -->
+              <ellipse cx="12.6" cy="18.1" rx="1.6" ry="1.1" fill="#ffffff" stroke="#d9dde3" stroke-width="0.3" transform="rotate(-24 12.6 18.1)"/>
+              <ellipse cx="19.4" cy="18.1" rx="1.6" ry="1.1" fill="#ffffff" stroke="#d9dde3" stroke-width="0.3" transform="rotate(24 19.4 18.1)"/>
+
+              <!-- miffy ears -->
+              <ellipse cx="13.5" cy="6" rx="1.7" ry="5.3" fill="#ffffff" stroke="#dde1e7" stroke-width="0.3" transform="rotate(-9 13.5 6)"/>
+              <ellipse cx="18.5" cy="6" rx="1.7" ry="5.3" fill="#ffffff" stroke="#dde1e7" stroke-width="0.3" transform="rotate(9 18.5 6)"/>
+
+              <!-- miffy head -->
+              <circle cx="16" cy="13" r="4.6" fill="#ffffff" stroke="#dde1e7" stroke-width="0.3"/>
+              <circle cx="14.1" cy="13.1" r="0.55" fill="#22242a"/>
+              <circle cx="17.9" cy="13.1" r="0.55" fill="#22242a"/>
+              <path d="M15.3 14.5l1.4 1.4M16.7 14.5l-1.4 1.4" stroke="#22242a" stroke-width="0.55" stroke-linecap="round"/>
+            </svg>
+          </div>
+        </div>
+        <div class="track-labels">
+          <span>啟程</span><span>抵達</span>
+        </div>
+      </div>
+
+      <div class="buttons">
+        <button class="btn primary" id="btn-launch">發　射</button>
+        <button class="btn" id="btn-standby">待　機</button>
+        <button class="btn" id="btn-return">返　航</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+(function(){
+  "use strict";
+
+  /* ===========================================================
+   * Timer
+   * =========================================================== */
+  var DURATION = 25 * 60;
+  var remaining = DURATION;
+  var intervalId = null;
+  var running = false;
+
+  var clockEl = document.getElementById('clock');
+  var fillEl = document.getElementById('fill');
+  var rocketEl = document.getElementById('rocket');
+  var ticksEl = document.getElementById('ticks');
+  var btnLaunch = document.getElementById('btn-launch');
+  var btnStandby = document.getElementById('btn-standby');
+  var btnReturn = document.getElementById('btn-return');
+
+  var TICK_COUNT = 9;
+  var ticks = [];
+  (function buildTicks(){
+    for (var i = 0; i < TICK_COUNT; i++){
+      var pct = (i / (TICK_COUNT - 1)) * 100;
+      var t = document.createElement('div');
+      t.className = 'tick';
+      t.style.left = pct + '%';
+      ticksEl.appendChild(t);
+      ticks.push({ el: t, pct: pct });
+    }
+  })();
+
+  function fmt(sec){
+    var m = Math.floor(sec / 60);
+    var s = sec % 60;
+    return (m < 10 ? '0' + m : m) + ':' + (s < 10 ? '0' + s : s);
+  }
+
+  function render(){
+    clockEl.textContent = fmt(remaining);
+    var progress = (DURATION - remaining) / DURATION * 100;
+    fillEl.style.width = progress + '%';
+    rocketEl.style.left = progress + '%';
+
+    for (var i = 0; i < ticks.length; i++){
+      var lit = ticks[i].pct <= progress + 0.5;
+      ticks[i].el.classList.toggle('lit', lit);
+    }
+
+    clockEl.classList.toggle('done', remaining <= 0);
+  }
+
+  function tick(){
+    if (remaining > 0){
+      remaining -= 1;
+      render();
+    }
+    if (remaining <= 0){
+      stopInterval();
+    }
+  }
+
+  function stopInterval(){
+    if (intervalId !== null){
+      clearInterval(intervalId);
+      intervalId = null;
+    }
+    running = false;
+  }
+
+  function launch(){
+    if (remaining <= 0 || running) return;
+    running = true;
+    intervalId = setInterval(tick, 1000);
+    render();
+  }
+
+  function standby(){
+    stopInterval();
+    render();
+  }
+
+  function returnHome(){
+    stopInterval();
+    remaining = DURATION;
+    render();
+  }
+
+  btnLaunch.addEventListener('click', launch);
+  btnStandby.addEventListener('click', standby);
+  btnReturn.addEventListener('click', returnHome);
+
+  render();
+
+  /* ===========================================================
+   * Planet themes
+   * =========================================================== */
+  var PLANETS = {
+    earth:   { accent:'#35b6ff', dark:'#1279c9', soft:'rgba(53,182,255,0.45)',  dim:'rgba(53,182,255,0.18)',
+               ocean:[6,14,26],   land:[16,64,86],  bands:false, ring:false, city:true,  network:true  },
+    mars:    { accent:'#ff8a5c', dark:'#c8501f', soft:'rgba(255,138,92,0.45)',  dim:'rgba(255,138,92,0.18)',
+               ocean:[28,12,8],   land:[168,86,46], bands:false, ring:false, city:false, network:false },
+    moon:    { accent:'#d7dee8', dark:'#8891a0', soft:'rgba(215,222,232,0.4)',  dim:'rgba(215,222,232,0.16)',
+               ocean:[34,35,40],  land:[128,130,138],bands:false, ring:false, city:false, network:false },
+    jupiter: { accent:'#ffbf7a', dark:'#c97f2e', soft:'rgba(255,191,122,0.45)',dim:'rgba(255,191,122,0.18)',
+               ocean:[70,42,20],  land:[168,120,66],bands:true,  ring:false, city:false, network:false },
+    saturn:  { accent:'#f3da95', dark:'#b6923f', soft:'rgba(243,218,149,0.45)',dim:'rgba(243,218,149,0.18)',
+               ocean:[64,52,28],  land:[176,156,110],bands:true, ring:true,  city:false, network:false }
+  };
+  var currentPlanet = 'earth';
+
+  var cardEl = document.getElementById('card');
+  var tabsEl = document.getElementById('tabs');
+
+  function applyPlanetVars(key){
+    var p = PLANETS[key];
+    cardEl.style.setProperty('--accent', p.accent);
+    cardEl.style.setProperty('--accent-dark', p.dark);
+    cardEl.style.setProperty('--accent-soft', p.soft);
+    cardEl.style.setProperty('--accent-dim', p.dim);
+  }
+
+  tabsEl.addEventListener('click', function(e){
+    var btn = e.target.closest('.tab');
+    if (!btn) return;
+    var key = btn.getAttribute('data-planet');
+    if (!key || key === currentPlanet) return;
+    currentPlanet = key;
+    tabsEl.querySelectorAll('.tab').forEach(function(t){ t.classList.remove('active'); });
+    btn.classList.add('active');
+    applyPlanetVars(key);
+    draw();
+  });
+
+  applyPlanetVars(currentPlanet);
+
+  /* ===========================================================
+   * Background: fixed starfield + particle-sphere horizon
+   * =========================================================== */
+  var canvas = document.getElementById('sky');
+  var ctx = canvas.getContext('2d');
+  var DPR = Math.min(window.devicePixelRatio || 1, 2);
+
+  var STAR_COUNT = 90;
+  var stars = (function(){
+    var arr = [];
+    var rand = mulberry32(1337);
+    for (var i = 0; i < STAR_COUNT; i++){
+      arr.push({
+        x: rand(),
+        y: rand() * 0.6,          // keep stars in the upper sky area
+        r: rand() * 1.1 + 0.3,
+        a: rand() * 0.55 + 0.2
+      });
+    }
+    return arr;
+  })();
+
+  function mulberry32(seed){
+    return function(){
+      seed |= 0; seed = (seed + 0x6D2B79F5) | 0;
+      var t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+
+  var LAT_STEPS = 46;
+  var LON_STEPS = 96;
+  var spherePoints = (function(){
+    var pts = [];
+    for (var i = 0; i <= LAT_STEPS; i++){
+      var lat = (-Math.PI / 2) + (Math.PI * i / LAT_STEPS);
+      var ringCount = Math.max(6, Math.round(LON_STEPS * Math.cos(lat)));
+      for (var j = 0; j < ringCount; j++){
+        var lon = (Math.PI * 2 * j / ringCount);
+        pts.push({
+          x: Math.cos(lat) * Math.sin(lon),
+          y: Math.sin(lat),
+          z: Math.cos(lat) * Math.cos(lon),
+          lat: lat,
+          lon: lon
+        });
+      }
+    }
+    return pts;
+  })();
+
+  var light = normalize3(-0.5, 0.6, 0.6);
+  function normalize3(x, y, z){
+    var len = Math.sqrt(x * x + y * y + z * z) || 1;
+    return { x: x / len, y: y / len, z: z / len };
+  }
+
+  function hexToRgb(hex){
+    var v = parseInt(hex.replace('#',''), 16);
+    return { r:(v>>16)&255, g:(v>>8)&255, b:v&255 };
+  }
+
+  // Deterministic pseudo-random per point index (stable across redraws).
+  function hash01(i){
+    var x = Math.sin(i * 12.9898 + 78.233) * 43758.5453;
+    return x - Math.floor(x);
+  }
+
+  // Fixed-seed blobby terrain field (sum of a few sinusoids) -> continents,
+  // never Math.random() so the coastlines never shift on redraw/resize.
+  function terrainValue(lat, lon){
+    return Math.sin(lat * 3.2 + 0.7) * Math.cos(lon * 2.3 - 1.1)
+         + Math.sin(lat * 6.1 - 1.4 + lon * 1.7) * 0.55
+         + Math.cos(lat * 1.6 + lon * 4.6 + 2.2) * 0.45;
+  }
+  var LAND_THRESHOLD = 0.15;
+
+  // Fixed network hub + node positions (lat/lon in degrees), node 0 is the hub.
+  var NETWORK_NODES = [
+    { lat: 76, lon: -8  },
+    { lat: 62, lon: -52 },
+    { lat: 68, lon: 38  },
+    { lat: 58, lon: -8  },
+    { lat: 70, lon: -30 },
+    { lat: 64, lon: 15  },
+    { lat: 56, lon: 45  }
+  ].map(function(n){
+    var latR = n.lat * Math.PI / 180;
+    var lonR = n.lon * Math.PI / 180;
+    return {
+      x: Math.cos(latR) * Math.sin(lonR),
+      y: Math.sin(latR),
+      z: Math.cos(latR) * Math.cos(lonR)
+    };
+  });
+  var NETWORK_LINKS = [
+    [0,1],[0,2],[0,3],[0,4],[0,5],[0,6],
+    [1,4],[2,5],[3,6]
+  ];
+
+  var W = 0, H = 0;
+
+  function resize(){
+    var rect = cardEl.getBoundingClientRect();
+    W = rect.width;
+    H = rect.height;
+    canvas.width = Math.round(W * DPR);
+    canvas.height = Math.round(H * DPR);
+    canvas.style.width = W + 'px';
+    canvas.style.height = H + 'px';
+    ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+    draw();
+  }
+
+  function draw(){
+    if (!W || !H) return;
+    ctx.clearRect(0, 0, W, H);
+
+    var bgGrad = ctx.createLinearGradient(0, 0, 0, H);
+    bgGrad.addColorStop(0, '#05070f');
+    bgGrad.addColorStop(0.55, '#060811');
+    bgGrad.addColorStop(1, '#050810');
+    ctx.fillStyle = bgGrad;
+    ctx.fillRect(0, 0, W, H);
+
+    drawStars();
+    drawPlanet();
+  }
+
+  function drawStars(){
+    for (var i = 0; i < stars.length; i++){
+      var s = stars[i];
+      ctx.beginPath();
+      ctx.fillStyle = 'rgba(255,255,255,' + s.a.toFixed(3) + ')';
+      ctx.arc(s.x * W, s.y * H, s.r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  function drawPlanet(){
+    var planet = PLANETS[currentPlanet];
+    var accentRgb = hexToRgb(planet.accent);
+
+    var R = Math.max(W, H) * 1.15;
+    var archHeight = H * 0.34;
+    var cx = W * 0.5;
+    var cy = H - archHeight + R;
+
+    function project(pt){
+      return { x: cx + pt.x * R, y: cy - pt.y * R, z: pt.z };
+    }
+
+    // flare point: the network hub (or a fixed left-of-center point) glowing on the horizon
+    var flarePt = planet.network ? project(NETWORK_NODES[0]) : null;
+    var flareX = flarePt ? flarePt.x : cx - W * 0.16;
+    var flareY = flarePt ? flarePt.y : H - archHeight * 0.55;
+
+    // atmosphere glow hugging the horizon
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    var glowSteps = 22;
+    for (var g = glowSteps; g >= 1; g--){
+      var t = g / glowSteps;
+      var rad = R + t * (R * 0.05);
+      var alpha = (1 - t) * 0.10;
+      ctx.beginPath();
+      ctx.strokeStyle = 'rgba(' + accentRgb.r + ',' + accentRgb.g + ',' + accentRgb.b + ',' + alpha.toFixed(3) + ')';
+      ctx.lineWidth = R * 0.01;
+      ctx.arc(cx, cy, rad, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    // bright flare bloom near left horizon / network hub
+    var flareGrad = ctx.createRadialGradient(flareX, flareY, 0, flareX, flareY, W * 0.34);
+    flareGrad.addColorStop(0, 'rgba(' + accentRgb.r + ',' + accentRgb.g + ',' + accentRgb.b + ',0.30)');
+    flareGrad.addColorStop(1, 'rgba(' + accentRgb.r + ',' + accentRgb.g + ',' + accentRgb.b + ',0)');
+    ctx.fillStyle = flareGrad;
+    ctx.fillRect(0, 0, W, H);
+    ctx.restore();
+
+    if (planet.ring){
+      drawRings(cx, cy, R, accentRgb);
+    }
+
+    for (var i = 0; i < spherePoints.length; i++){
+      var p = spherePoints[i];
+      if (p.z <= 0.02) continue;
+
+      var sx = cx + p.x * R;
+      var sy = cy - p.y * R;
+      if (sy < -10 || sy > H + 10 || sx < -10 || sx > W + 10) continue;
+
+      var diffuse = Math.max(0, p.x * light.x + p.y * light.y + p.z * light.z);
+      var rim = Math.pow(1 - p.z, 4.2);
+
+      var dx = (sx - flareX) / (W * 0.34);
+      var dy = (sy - flareY) / (W * 0.34);
+      var flare = Math.max(0, 1 - Math.sqrt(dx * dx + dy * dy)) * 0.65;
+
+      var brightness = Math.min(1, diffuse * 0.7 + 0.06 + rim * 0.45 + flare);
+
+      // ---- terrain: blobby fixed-seed continents instead of a flat dot grid ----
+      var tVal = terrainValue(p.lat, p.lon);
+      if (planet.bands){
+        tVal += Math.sin(p.lat * 24 + p.lon * 3) * 0.4;
+      }
+      var isLand = tVal > LAND_THRESHOLD;
+      var landIntensity = isLand ? Math.min(1, (tVal - LAND_THRESHOLD) / 1.1) : 0;
+      var coastGlow = Math.max(0, 1 - Math.abs(tVal - LAND_THRESHOLD) / 0.22);
+
+      var col = isLand ? planet.land : planet.ocean;
+      var rC0 = col[0] + landIntensity * 40 + coastGlow * 55;
+      var gC0 = col[1] + landIntensity * 40 + coastGlow * 65;
+      var bC0 = col[2] + landIntensity * 30 + coastGlow * 85;
+
+      var dotR = 0.8 + brightness * 1.3 + coastGlow * 0.6;
+
+      if (planet.city && isLand){
+        var h = hash01(i);
+        if (h < 0.08 + landIntensity * 0.22){
+          var cb = 0.55 + hash01(i * 7 + 3) * 0.45;
+          rC0 = rC0 * (1 - cb) + 255 * cb;
+          gC0 = gC0 * (1 - cb) + 196 * cb;
+          bC0 = bC0 * (1 - cb) + 110 * cb;
+          dotR += 0.7;
+        }
+      }
+
+      var lightMul = Math.min(1.4, 0.3 + brightness);
+      var rC = Math.min(255, rC0 * lightMul);
+      var gC = Math.min(255, gC0 * lightMul);
+      var bC = Math.min(255, bC0 * lightMul);
+
+      ctx.beginPath();
+      ctx.fillStyle = 'rgb(' + (rC | 0) + ',' + (gC | 0) + ',' + (bC | 0) + ')';
+      ctx.arc(sx, sy, dotR, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    if (planet.network){
+      drawNetwork(project, accentRgb);
+    }
+  }
+
+  function drawNetwork(project, accentRgb){
+    var nodes = NETWORK_NODES.map(project).filter(function(n){ return n.z > 0.02; });
+    if (nodes.length < 2) return;
+
+    var color = accentRgb.r + ',' + accentRgb.g + ',' + accentRgb.b;
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+
+    NETWORK_LINKS.forEach(function(link){
+      var a = project(NETWORK_NODES[link[0]]);
+      var b = project(NETWORK_NODES[link[1]]);
+      if (a.z <= 0.02 || b.z <= 0.02) return;
+
+      var mx = (a.x + b.x) / 2;
+      var my = (a.y + b.y) / 2;
+      var cxOff = mx - W * 0.5;
+      var cyOff = my - (a.y > b.y ? a.y : b.y);
+      var len = Math.hypot(a.x - b.x, a.y - b.y);
+      var perpLen = Math.hypot(cxOff, cyOff) || 1;
+      var bow = len * 0.22;
+      var ctrlX = mx + (cxOff / perpLen) * bow * 0.4;
+      var ctrlY = my - Math.abs(bow) * 0.6;
+
+      ctx.beginPath();
+      ctx.strokeStyle = 'rgba(' + color + ',0.28)';
+      ctx.lineWidth = 0.8;
+      ctx.moveTo(a.x, a.y);
+      ctx.quadraticCurveTo(ctrlX, ctrlY, b.x, b.y);
+      ctx.stroke();
+    });
+
+    nodes.forEach(function(n, idx){
+      var r = idx === 0 ? 15 : 9;
+      var nodeGlow = ctx.createRadialGradient(n.x, n.y, 0, n.x, n.y, r);
+      nodeGlow.addColorStop(0, 'rgba(' + color + ',0.9)');
+      nodeGlow.addColorStop(1, 'rgba(' + color + ',0)');
+      ctx.beginPath();
+      ctx.fillStyle = nodeGlow;
+      ctx.arc(n.x, n.y, r, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.beginPath();
+      ctx.fillStyle = '#f2fbff';
+      ctx.arc(n.x, n.y, idx === 0 ? 2.4 : 1.6, 0, Math.PI * 2);
+      ctx.fill();
+    });
+
+    ctx.restore();
+  }
+
+  function drawRings(cx, cy, R, accentRgb){
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    var ringColor = 'rgba(' + accentRgb.r + ',' + accentRgb.g + ',' + accentRgb.b + ',';
+    [1.28, 1.36, 1.44].forEach(function(scale, idx){
+      ctx.beginPath();
+      ctx.strokeStyle = ringColor + (0.22 - idx * 0.05) + ')';
+      ctx.lineWidth = 1.4;
+      ctx.ellipse(cx, cy, R * scale, R * scale * 0.16, 0, Math.PI * 1.0, Math.PI * 2.0);
+      ctx.stroke();
+    });
+    ctx.restore();
+  }
+
+  var resizeObserver = new ResizeObserver(function(){ resize(); });
+  resizeObserver.observe(cardEl);
+
+  resize();
+})();
+</script>
+</body>
+</html>
